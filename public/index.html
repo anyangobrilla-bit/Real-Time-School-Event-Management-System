@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f4e79">
+  <title>School Events Live</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+</head>
+<body>
+<div id="app" v-cloak>
+
+  <!-- Sign in -->
+  <main v-if="!user" class="signin">
+    <form class="card signin-card" @submit.prevent="signIn">
+      <img src="/icon.svg" alt="" width="48" height="48">
+      <h1>School Events Live</h1>
+      <p class="muted">Calendar, live scores, RSVPs and instant updates.</p>
+      <label>Full name <input v-model.trim="login.name" required autocomplete="name"></label>
+      <label>Student or staff number <input v-model.trim="login.studentId" required></label>
+      <label class="check"><input type="checkbox" v-model="login.asAdmin"> Sign in as administrator</label>
+      <label v-if="login.asAdmin">Admin key <input v-model="login.adminKey" type="password" required></label>
+      <p v-if="login.error" class="error">{{ login.error }}</p>
+      <button class="btn primary" :disabled="login.busy">Sign in</button>
+    </form>
+  </main>
+
+  <template v-else>
+    <header class="topbar">
+      <div class="brand"><img src="/icon.svg" alt="" width="28" height="28"> School Events Live</div>
+      <div class="topbar-right">
+        <span class="conn" :class="connection" :title="connectionText">
+          <span class="dot"></span>{{ connectionText }}
+        </span>
+        <button class="icon-btn" @click="showInbox = !showInbox" aria-label="Notifications">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3a1.5 1.5 0 0 0-3 0v1.16A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z"/></svg>
+          <span v-if="unread" class="badge">{{ unread }}</span>
+        </button>
+        <span class="who">{{ user.name }}<small v-if="isAdmin"> · admin</small></span>
+        <button class="btn ghost small" @click="signOut">Sign out</button>
+      </div>
+    </header>
+
+    <!-- Notification inbox -->
+    <aside v-if="showInbox" class="inbox card">
+      <div class="inbox-head">
+        <strong>Notifications</strong>
+        <button v-if="notifPermission !== 'granted'" class="btn small" @click="enableNotifications">
+          {{ notifPermission === 'denied' ? 'Blocked in browser settings' : 'Enable device alerts' }}
+        </button>
+        <span v-else class="muted small">Device alerts on</span>
+      </div>
+      <p v-if="!inbox.length" class="muted">Nothing yet. Updates appear here as they happen.</p>
+      <ul>
+        <li v-for="n in inbox" :key="n.seq" @click="openEvent(n.eventId)">
+          <strong>{{ n.title }}</strong>
+          <span v-if="n.body">{{ n.body }}</span>
+          <time>{{ timeAgo(n.at) }}</time>
+        </li>
+      </ul>
+    </aside>
+
+    <nav class="tabs">
+      <button v-for="t in tabs" :key="t.id" :class="{ active: tab === t.id }" @click="tab = t.id">
+        {{ t.label }}<span v-if="t.id === 'live' && liveEvents.length" class="pill live-pill">{{ liveEvents.length }}</span>
+      </button>
+    </nav>
+
+    <main class="content">
+
+      <!-- Calendar -->
+      <section v-if="tab === 'calendar'" class="calendar-layout">
+        <div class="card">
+          <div class="cal-head">
+            <button class="icon-btn" @click="moveMonth(-1)" aria-label="Previous month">&#8249;</button>
+            <h2>{{ monthLabel }}</h2>
+            <button class="icon-btn" @click="moveMonth(1)" aria-label="Next month">&#8250;</button>
+            <button class="btn small ghost" @click="goToday">Today</button>
+          </div>
+          <div class="cal-grid">
+            <div v-for="d in weekdays" :key="d" class="cal-dow">{{ d }}</div>
+            <button v-for="c in grid" :key="c.key" class="cal-cell"
+              :class="{ out: !c.inMonth, today: c.isToday, selected: c.key === selectedDay }"
+              @click="selectedDay = c.key">
+              <span class="cal-num">{{ c.day }}</span>
+              <span class="cal-dots">
+                <span v-for="e in (byDay[c.key] || []).slice(0, 4)" :key="e.id" class="cal-dot" :class="['cat-' + e.category, { pulsing: e.status === 'live' }]"></span>
+              </span>
+            </button>
+          </div>
+          <div class="legend">
+            <span v-for="c in categories" :key="c"><span class="cal-dot" :class="'cat-' + c"></span>{{ cap(c) }}</span>
+          </div>
+        </div>
+        <div class="card day-panel">
+          <h3>{{ dayLabel(selectedDay) }}</h3>
+          <p v-if="!(byDay[selectedDay] || []).length" class="muted">No events on this day.</p>
+          <div v-for="e in byDay[selectedDay] || []" :key="e.id" class="day-item" @click="openEvent(e.id)">
+            <span class="cat-bar" :class="'cat-' + e.category"></span>
+            <div>
+              <strong>{{ e.title }}</strong>
+              <div class="muted small">{{ timeRange(e) }} · {{ e.location || 'Venue to be confirmed' }}</div>
+              <span class="status" :class="e.status">{{ statusText(e) }}</span>
+            </div>
+          </div>
+          <div class="subscribe">
+            <p class="small muted">Add every school event to your own calendar:</p>
+            <a class="btn small" :href="webcalUrl">Subscribe in calendar app</a>
+            <a class="btn small ghost" href="/api/calendar.ics" download="school-events.ics">Download .ics</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Events list -->
+      <section v-if="tab === 'events'">
+        <div class="filters">
+          <button :class="{ active: filter === 'all' }" @click="filter = 'all'">All</button>
+          <button v-for="c in categories" :key="c" :class="{ active: filter === c }" @click="filter = c">{{ cap(c) }}</button>
+          <label class="check small"><input type="checkbox" v-model="showPast"> Show past events</label>
+        </div>
+        <p v-if="!filteredEvents.length" class="muted">No events to show.</p>
+        <div class="event-grid">
+          <article v-for="e in filteredEvents" :key="e.id" class="card event-card" :id="'event-' + e.id" :class="['cat-' + e.category, { flash: flashIds.has(e.id) }]">
+            <div class="event-top">
+              <span class="cat-label" :class="'cat-' + e.category">{{ cap(e.category) }}</span>
+              <span class="status" :class="e.status">{{ statusText(e) }}</span>
+            </div>
+            <h3>{{ e.title }}</h3>
+            <p class="muted small">{{ dateLong(e.start) }} · {{ timeRange(e) }}<br>{{ e.location || 'Venue to be confirmed' }}</p>
+            <div v-if="e.live && e.status !== 'scheduled'" class="mini-score">
+              {{ e.live.homeTeam }} <b>{{ e.live.homeScore }} – {{ e.live.awayScore }}</b> {{ e.live.awayTeam }}
+              <span class="muted small">{{ e.live.period }}</span>
+            </div>
+            <p v-if="e.description" class="desc">{{ e.description }}</p>
+            <div class="rsvp-counts small">
+              <span><b>{{ e.rsvp.going }}</b> going</span>
+              <span><b>{{ e.rsvp.maybe }}</b> maybe</span>
+              <span v-if="e.capacity" :class="{ full: e.rsvp.going >= e.capacity }">{{ spotsLeft(e) }}</span>
+            </div>
+            <div v-if="rsvpOpen(e)" class="rsvp-buttons">
+              <button v-for="r in rsvpOptions" :key="r.value" class="btn small"
+                :class="{ chosen: e.myRsvp === r.value }"
+                :disabled="busy[e.id] || (r.value === 'going' && isFull(e) && e.myRsvp !== 'going')"
+                @click="rsvp(e, r.value)">{{ r.label }}</button>
+            </div>
+            <p v-else class="small muted">RSVPs closed.</p>
+            <div class="card-links small">
+              <a :href="'/api/events/' + e.id + '/ics'" download>Add to calendar (.ics)</a>
+              <a :href="googleUrl(e)" target="_blank" rel="noopener">Google Calendar</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Live scoreboard -->
+      <section v-if="tab === 'live'">
+        <p v-if="!liveEvents.length && !upcomingSports.length" class="muted">No sports events right now.</p>
+        <article v-for="e in liveEvents" :key="e.id" class="card scoreboard" :class="{ flash: flashIds.has(e.id) }">
+          <div class="score-head">
+            <span class="status live">● LIVE</span>
+            <span class="muted small">{{ e.location }}</span>
+          </div>
+          <h3>{{ e.title }}</h3>
+          <div v-if="e.live" class="score-row">
+            <div class="team">{{ e.live.homeTeam }}</div>
+            <div class="score">{{ e.live.homeScore }}<span>–</span>{{ e.live.awayScore }}</div>
+            <div class="team">{{ e.live.awayTeam }}</div>
+          </div>
+          <div v-if="e.live" class="period">{{ e.live.period }}</div>
+          <ul v-if="e.live && e.live.feed.length" class="feed">
+            <li v-for="f in e.live.feed" :key="f.at"><time>{{ clock(f.at) }}</time> {{ f.text }}</li>
+          </ul>
+          <p v-if="!e.live" class="muted">This event is in progress.</p>
+        </article>
+        <template v-if="upcomingSports.length">
+          <h3 class="section-title">Coming up</h3>
+          <div class="event-grid">
+            <div v-for="e in upcomingSports" :key="e.id" class="card compact">
+              <strong>{{ e.title }}</strong>
+              <div class="muted small">{{ dateLong(e.start) }} · {{ timeRange(e) }} · {{ e.location }}</div>
+              <span class="status" :class="e.status">{{ statusText(e) }}</span>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <!-- Admin dashboard -->
+      <section v-if="tab === 'admin' && isAdmin" class="admin">
+        <div class="card">
+          <h2>{{ form.id ? 'Edit event' : 'Create event' }}</h2>
+          <form class="form-grid" @submit.prevent="saveEvent">
+            <label class="wide">Title <input v-model="form.title" required maxlength="120"></label>
+            <label>Category
+              <select v-model="form.category"><option v-for="c in categories" :key="c" :value="c">{{ cap(c) }}</option></select>
+            </label>
+            <label v-if="form.id">Status
+              <select v-model="form.status"><option v-for="s in statuses" :key="s" :value="s">{{ cap(s) }}</option></select>
+            </label>
+            <label>Starts <input type="datetime-local" v-model="form.start" required></label>
+            <label>Ends <input type="datetime-local" v-model="form.end" required></label>
+            <label>Venue <input v-model="form.location" maxlength="120"></label>
+            <label>Capacity <input type="number" min="1" v-model="form.capacity" placeholder="No limit"></label>
+            <template v-if="form.category === 'sports' && !form.id">
+              <label>Home team <input v-model="form.homeTeam"></label>
+              <label>Away team <input v-model="form.awayTeam"></label>
+            </template>
+            <label class="wide">Description <textarea v-model="form.description" rows="3"></textarea></label>
+            <p v-if="form.error" class="error wide">{{ form.error }}</p>
+            <div class="wide actions">
+              <button class="btn primary">{{ form.id ? 'Save changes' : 'Create and notify' }}</button>
+              <button v-if="form.id" type="button" class="btn ghost" @click="resetForm">Cancel</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Manage events</h2>
+          <table class="table">
+            <thead><tr><th>Event</th><th>When</th><th>Status</th><th>Going</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="e in sortedEvents" :key="e.id" :class="{ selectedrow: adminSelected === e.id }">
+                <td><strong>{{ e.title }}</strong><div class="muted small">{{ cap(e.category) }}</div></td>
+                <td class="small">{{ dateShort(e.start) }}</td>
+                <td><span class="status" :class="e.status">{{ statusText(e) }}</span></td>
+                <td>{{ e.rsvp.going }}<span v-if="e.capacity" class="muted">/{{ e.capacity }}</span></td>
+                <td class="row-actions">
+                  <button class="btn small" @click="selectAdmin(e)">Open</button>
+                  <button class="btn small" @click="editEvent(e)">Edit</button>
+                  <button class="btn small danger" @click="deleteEvent(e)">Delete</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div v-if="adminEvent" class="card">
+          <h2>{{ adminEvent.title }}</h2>
+          <div class="quick-status">
+            <span class="small muted">Set status:</span>
+            <button v-for="s in statuses" :key="s" class="btn small" :class="{ chosen: adminEvent.status === s }" @click="setStatus(adminEvent, s)">{{ cap(s) }}</button>
+          </div>
+
+          <div v-if="adminEvent.live" class="live-controls">
+            <h3>Live score</h3>
+            <div class="score-row editable">
+              <div class="team">{{ adminEvent.live.homeTeam }}
+                <div><button class="btn small" @click="score(adminEvent, 'homeScore', -1)">−</button>
+                <button class="btn small primary" @click="score(adminEvent, 'homeScore', 1)">+1</button></div>
+              </div>
+              <div class="score">{{ adminEvent.live.homeScore }}<span>–</span>{{ adminEvent.live.awayScore }}</div>
+              <div class="team">{{ adminEvent.live.awayTeam }}
+                <div><button class="btn small" @click="score(adminEvent, 'awayScore', -1)">−</button>
+                <button class="btn small primary" @click="score(adminEvent, 'awayScore', 1)">+1</button></div>
+              </div>
+            </div>
+            <label class="inline">Period
+              <select :value="adminEvent.live.period" @change="sendLive(adminEvent, { period: $event.target.value })">
+                <option v-for="p in periods" :key="p">{{ p }}</option>
+              </select>
+            </label>
+            <form class="inline-form" @submit.prevent="postNote(adminEvent)">
+              <input v-model="note" placeholder="Commentary, e.g. Yellow card for number 7" maxlength="140">
+              <button class="btn small">Post update</button>
+            </form>
+          </div>
+
+          <h3>Attendance ({{ attendees.length }} responses)</h3>
+          <p v-if="!attendees.length" class="muted">No RSVPs yet.</p>
+          <table v-else class="table">
+            <thead><tr><th>Name</th><th>Response</th><th>When</th></tr></thead>
+            <tbody>
+              <tr v-for="a in attendees" :key="a.userId"><td>{{ a.name }}</td><td>{{ responseText(a.response) }}</td><td class="small">{{ timeAgo(a.at) }}</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h2>Send an announcement</h2>
+          <form class="form-grid" @submit.prevent="announce">
+            <label class="wide">Title <input v-model="announcement.title" required maxlength="100" placeholder="e.g. Assembly moved to 10:00"></label>
+            <label class="wide">Message <textarea v-model="announcement.body" rows="2" maxlength="300"></textarea></label>
+            <div class="wide actions"><button class="btn primary">Send to everyone</button></div>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <div class="toasts" aria-live="polite">
+      <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind" @click="dismiss(t.id)">
+        <strong>{{ t.title }}</strong><span v-if="t.body">{{ t.body }}</span>
+      </div>
+    </div>
+  </template>
+</div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "real-time-school-event-management-system",
+  "version": "1.0.0",
+  "description": "Real-time school event management: calendar, live event status, RSVP and notifications over WebSockets with a Vue.js frontend.",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js",
+    "loadtest": "node scripts/loadtest.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT"
+}
