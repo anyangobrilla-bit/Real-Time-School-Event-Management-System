@@ -6,6 +6,8 @@ Students browse a calendar, RSVP to events, follow live sports scores and receiv
 
 The backend is Node.js with WebSockets; the frontend is Vue.js 3. The server has no npm dependencies, because the WebSocket protocol (RFC 6455) and Web Push encryption (RFC 8291) are written with Node's built-in modules, the WebSocket part in about 200 lines in `server/websocket.js`. Data is kept in a JSON file. The code has 31 automated tests and a load-testing script, and the main features were checked by hand in the browser with an administrator and a student signed in side by side.
 
+Source code: [github.com/anyangobrilla-bit/Real-Time-School-Event-Management-System](https://github.com/anyangobrilla-bit/Real-Time-School-Event-Management-System)
+
 ## Architecture
 
 Every change goes to the server as an ordinary HTTP request, and the result comes back to every open screen over a WebSocket.
