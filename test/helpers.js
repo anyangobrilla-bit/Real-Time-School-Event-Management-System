@@ -44,7 +44,8 @@ export async function startServer(options = {}) {
     rmSync(dataDir, { recursive: true, force: true });
   };
 
-  return { ...app, base, request, login, stop, wsUrl: base.replace('http', 'ws') + '/ws' };
+  // Keep the app object itself (not a copy) so fields it updates later, such as lastPush, stay visible.
+  return Object.assign(app, { base, request, login, stop, wsUrl: base.replace('http', 'ws') + '/ws' });
 }
 
 // WebSocket test client that records messages and can wait for one.

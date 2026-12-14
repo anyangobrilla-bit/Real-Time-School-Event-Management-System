@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a94a3"/></marker></defs>
+  <rect width="760" height="320" fill="#fff"/>
+  <text x="24" y="34" font-size="15" font-weight="600" fill="#1b2430">Changes go in over HTTP and come back to every screen over one WebSocket</text>
+  <rect x="24" y="60" width="220" height="236" rx="8" fill="#f1f3f6" stroke="#dde2e8"/>
+  <text x="40" y="84" font-weight="600" fill="#1b2430">Browser or phone (Vue.js)</text>
+  <rect x="380" y="60" width="356" height="236" rx="8" fill="#f1f3f6" stroke="#dde2e8"/>
+  <text x="396" y="84" font-weight="600" fill="#1b2430">Node.js server</text>
+  <g text-anchor="middle">
+    <rect x="40" y="104" width="188" height="56" rx="8" fill="#fff" stroke="#8a94a3"/><text x="134" y="128" font-weight="600" fill="#1b2430">Vue interface</text><text x="134" y="146" font-size="11.5" fill="#5d6b7a">calendar, events, admin</text>
+    <rect x="40" y="224" width="188" height="56" rx="8" fill="#fff" stroke="#8a94a3"/><text x="134" y="248" font-weight="600" fill="#1b2430">Realtime client</text><text x="134" y="266" font-size="11.5" fill="#5d6b7a">reconnects, tracks seq</text>
+    <rect x="396" y="104" width="154" height="56" rx="8" fill="#fff" stroke="#8a94a3"/><text x="473" y="128" font-weight="600" fill="#1b2430">REST routes</text><text x="473" y="146" font-size="11.5" fill="#5d6b7a">validate, authorise</text>
+    <rect x="566" y="104" width="154" height="56" rx="8" fill="#fff" stroke="#8a94a3"/><text x="643" y="128" font-weight="600" fill="#1b2430">Store</text><text x="643" y="146" font-size="11.5" fill="#5d6b7a">JSON, event versions</text>
+    <rect x="396" y="224" width="154" height="56" rx="8" fill="#dbe7f5" stroke="#2f6fbf" stroke-width="2"/><text x="473" y="248" font-weight="600" fill="#1b2430">Hub</text><text x="473" y="266" font-size="11.5" fill="#1b2430">seq numbers, replay</text>
+    <rect x="566" y="224" width="154" height="56" rx="8" fill="#fff" stroke="#8a94a3"/><text x="643" y="248" font-weight="600" fill="#1b2430">Reminders</text><text x="643" y="266" font-size="11.5" fill="#5d6b7a">every 30 seconds</text>
+  </g>
+  <g fill="none" stroke="#8a94a3" stroke-width="1.25" marker-end="url(#a)">
+    <path d="M228 132H396"/><path d="M550 132H566"/><path d="M473 160V224"/><path d="M643 160V224"/><path d="M566 252H550"/><path d="M396 252H228"/><path d="M134 224V160"/>
+  </g>
+  <g font-size="11.5" fill="#5d6b7a">
+    <text x="312" y="110" text-anchor="middle">HTTP requests</text><text x="312" y="124" text-anchor="middle">create, edit, RSVP</text>
+    <text x="312" y="244" text-anchor="middle">WebSocket push</text><text x="312" y="270" text-anchor="middle">numbered messages</text>
+    <text x="465" y="196" text-anchor="end">publish</text><text x="635" y="196" text-anchor="end">reads start times</text><text x="142" y="196">updates view</text>
+  </g>
+</svg>

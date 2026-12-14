@@ -2,6 +2,8 @@
 // sequence number and keeps a short history so reconnecting clients can
 // catch up on exactly what they missed.
 
+const MAX_BUFFERED_BYTES = 1024 * 1024;
+
 export class Hub {
   constructor({ historySize = 500, heartbeatMs = 30000 } = {}) {
     this.clients = new Set();
@@ -27,7 +29,15 @@ export class Hub {
     if (this.history.length > this.historySize) this.history.shift();
     const text = JSON.stringify(msg);
     for (const client of this.clients) {
-      if (this.#wants(client, msg)) client.conn.send(text);
+      if (!this.#wants(client, msg)) continue;
+      // A client that has stopped reading (frozen tab, dead network) would make
+      // the server buffer messages for it without limit; drop it instead. It
+      // reconnects and catches up through replay.
+      if (client.conn.socket.writableLength > MAX_BUFFERED_BYTES) {
+        client.conn.terminate();
+        continue;
+      }
+      client.conn.send(text);
     }
     return msg;
   }
@@ -39,6 +49,11 @@ export class Hub {
     const oldest = this.history.length ? this.history[0].seq : this.seq + 1;
     if (lastSeq < oldest - 1) return null;
     return this.history.filter((m) => m.seq > lastSeq && this.#wants({ user }, m));
+  }
+
+  // IDs of signed-in users with at least one open connection.
+  connectedUserIds() {
+    return new Set([...this.clients].filter((c) => c.user).map((c) => c.user.id));
   }
 
   stats() {

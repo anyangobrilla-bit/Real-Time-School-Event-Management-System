@@ -43,6 +43,7 @@ createApp({
         user.value = result.user;
         token.value = result.token;
         localStorage.setItem(SESSION_KEY, JSON.stringify(result));
+        if (notifPermission.value === 'granted') subscribePush();
         tab.value = isAdmin.value ? 'admin' : 'calendar';
         realtime.restart();
       } catch (err) {
@@ -53,6 +54,7 @@ createApp({
     }
 
     function signOut() {
+      unsubscribePush(token.value); // stop alerts for this user on this device
       localStorage.removeItem(SESSION_KEY);
       user.value = null;
       token.value = null;
@@ -162,7 +164,48 @@ createApp({
     async function enableNotifications() {
       if (!('Notification' in window)) return toast('This browser does not support notifications.', '', 'error');
       notifPermission.value = await Notification.requestPermission();
-      if (notifPermission.value === 'granted') toast('Device alerts are on', 'You will be alerted even when this tab is in the background.');
+      if (notifPermission.value !== 'granted') return;
+      const pushed = await subscribePush();
+      toast('Device alerts are on', pushed
+        ? 'You will be alerted even when the browser is closed.'
+        : 'You will be alerted while the app is open in the background.');
+    }
+
+    // Web push: register this device with the browser's push service and give
+    // the subscription to our server, so alerts arrive with the browser closed.
+    // Needs HTTPS (or localhost) and a browser with the Push API.
+    async function subscribePush() {
+      try {
+        if (!('PushManager' in window) || !window.isSecureContext) return false;
+        const reg = await navigator.serviceWorker.ready;
+        const { publicKey } = await api('/api/push/key');
+        const sub = (await reg.pushManager.getSubscription()) ||
+          (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(publicKey) }));
+        await api('/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    // Called while signing out, so it takes the token before it is cleared.
+    async function unsubscribePush(sessionToken) {
+      try {
+        const reg = await navigator.serviceWorker?.getRegistration();
+        const sub = await reg?.pushManager?.getSubscription();
+        if (!sub) return;
+        await fetch('/api/push/unsubscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+          body: JSON.stringify({ endpoint: sub.endpoint }),
+        }).catch(() => {});
+        await sub.unsubscribe();
+      } catch {}
+    }
+
+    function base64UrlToBytes(s) {
+      const b64 = s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4);
+      return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     }
 
     // ---------- calendar ----------
@@ -387,7 +430,10 @@ createApp({
 
     onMounted(() => {
       navigator.serviceWorker?.register('/sw.js').catch(() => {});
-      if (user.value) realtime.connect();
+      if (user.value) {
+        realtime.connect();
+        if (notifPermission.value === 'granted') subscribePush();
+      }
     });
 
     return {

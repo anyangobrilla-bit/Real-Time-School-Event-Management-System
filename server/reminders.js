@@ -1,7 +1,7 @@
 // Sends a reminder to everyone who answered "going" or "maybe" shortly before
 // an event starts. Runs on a timer; `tick(now)` is exposed for tests.
 
-export function startReminders({ store, hub, leadMinutes = 30, intervalMs = 30000 }) {
+export function startReminders({ store, notify, leadMinutes = 30, intervalMs = 30000 }) {
   function tick(now = Date.now()) {
     const sent = [];
     for (const event of store.listEvents()) {
@@ -13,8 +13,7 @@ export function startReminders({ store, hub, leadMinutes = 30, intervalMs = 3000
       store.save();
       if (!userIds.length) continue;
       const minutes = Math.max(1, Math.round(startsIn / 60000));
-      hub.publish(
-        'notification',
+      notify(
         {
           kind: 'reminder',
           eventId: event.id,

@@ -194,3 +194,34 @@ test('an administrator can remove a commentary entry', async () => {
   assert.equal(asStudent.status, 403);
   fan.close();
 });
+
+test('changing only the start time cannot move it past the end', async () => {
+  const ev = (await srv.request('POST', '/api/events', sampleEvent({ title: 'Swimming Gala' }), admin.token)).body;
+  const late = new Date(Date.parse(ev.end) + 3600000).toISOString();
+  const res = await srv.request('PATCH', `/api/events/${ev.id}`, { start: late }, admin.token);
+  assert.equal(res.status, 400);
+  assert.equal((await srv.request('GET', `/api/events/${ev.id}`)).body.start, ev.start);
+});
+
+test('announcements may only point at an event that exists', async () => {
+  const res = await srv.request('POST', '/api/announcements', { title: 'See this', eventId: 'no-such-event' }, admin.token);
+  assert.equal(res.status, 404);
+});
+
+test('responses carry security headers and malformed paths are rejected', async () => {
+  const res = await fetch(srv.base + '/');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(res.headers.get('content-security-policy'), /default-src 'self'/);
+  assert.equal((await fetch(srv.base + '/%E0%A4%A')).status, 400);
+});
+
+test('repeated wrong admin keys are blocked for a while', async () => {
+  const fresh = await startServer();
+  for (let i = 0; i < 10; i++) {
+    const r = await fresh.request('POST', '/api/login', { name: 'X', studentId: 'X1', adminKey: 'guess' + i });
+    assert.equal(r.status, 401);
+  }
+  const blocked = await fresh.request('POST', '/api/login', { name: 'X', studentId: 'X1', adminKey: ADMIN_KEY });
+  assert.equal(blocked.status, 429);
+  await fresh.stop();
+});

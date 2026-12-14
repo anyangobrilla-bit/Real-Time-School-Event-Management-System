@@ -10,6 +10,7 @@ import { Auth } from './auth.js';
 import { upgrade } from './websocket.js';
 import { toICS } from './ics.js';
 import { startReminders } from './reminders.js';
+import { WebPush } from './webpush.js';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -29,11 +30,29 @@ class HttpError extends Error {
   }
 }
 
-export function createApp({ dataDir, seed, publicDir, adminKey, secret, heartbeatMs, reminderIntervalMs }) {
+export function createApp({ dataDir, seed, publicDir, adminKey, secret, heartbeatMs, reminderIntervalMs, vapid }) {
   const store = new Store(dataPath(dataDir), seed);
   const hub = new Hub({ heartbeatMs });
   const auth = new Auth(secret, adminKey);
-  const reminders = startReminders({ store, hub, intervalMs: reminderIntervalMs });
+  const push = vapid ? new WebPush({ store, keys: vapid, subject: vapid.subject }) : null;
+
+  // A notification goes out on the WebSocket to everyone connected, and as a
+  // web push to subscribed devices whose user has no open connection (their
+  // browser is closed), so nobody gets it twice.
+  function sendNotification(data, { userIds = null } = {}) {
+    const msg = hub.publish('notification', data, { userIds });
+    if (push) {
+      const online = hub.connectedUserIds();
+      const offline = push.subscriptionsFor(userIds).filter((s) => !online.has(s.userId));
+      if (offline.length) {
+        app.lastPush = push.send(offline, { title: data.title, body: data.body, eventId: data.eventId, tag: `n-${msg.seq}` });
+      }
+    }
+    return msg;
+  }
+
+  const reminders = startReminders({ store, notify: sendNotification, intervalMs: reminderIntervalMs });
+  const loginLimiter = new FailureLimiter({ max: 10, windowMs: 15 * 60000 });
 
   // What clients see for an event: no internal flags, plus RSVP counts.
   const view = (event, user = null) => {
@@ -44,14 +63,19 @@ export function createApp({ dataDir, seed, publicDir, adminKey, secret, heartbea
   };
 
   const notifyAll = (title, body, extra = {}) =>
-    hub.publish('notification', { kind: 'announcement', title, body, ...extra });
+    sendNotification({ kind: 'announcement', title, body, ...extra });
 
   const routes = [
     ['GET', /^\/api\/health$/, () => ({ ok: true, ...hub.stats(), events: store.listEvents().length })],
 
     ['POST', /^\/api\/login$/, async (req) => {
+      const ip = req.socket.remoteAddress;
+      if (loginLimiter.blocked(ip)) throw new HttpError(429, 'Too many failed sign-in attempts. Try again in 15 minutes.');
       const result = auth.login(await readJSON(req));
-      if (result.error) throw new HttpError(401, result.error);
+      if (result.error) {
+        loginLimiter.fail(ip);
+        throw new HttpError(401, result.error);
+      }
       return result;
     }],
 
@@ -71,8 +95,14 @@ export function createApp({ dataDir, seed, publicDir, adminKey, secret, heartbea
     ['PATCH', /^\/api\/events\/([\w-]+)$/, async (req, [id]) => {
       requireAdmin(req);
       const body = await readJSON(req);
-      const before = mustFind(store, id).status;
-      const result = store.updateEvent(id, validateEvent(body, false), body.version);
+      const existing = mustFind(store, id);
+      const before = existing.status;
+      const fields = validateEvent(body, false);
+      // Changing only one end of the time range must still leave a valid range.
+      if ((fields.start ?? existing.start) >= (fields.end ?? existing.end)) {
+        throw new HttpError(400, 'End time must be after the start time.');
+      }
+      const result = store.updateEvent(id, fields, body.version);
       if (result.conflict) {
         throw Object.assign(new HttpError(409, 'This event was changed by someone else. Reload and try again.'), {
           current: view(result.conflict),
@@ -135,8 +165,27 @@ export function createApp({ dataDir, seed, publicDir, adminKey, secret, heartbea
       const body = await readJSON(req);
       const title = String(body.title || '').trim().slice(0, 100);
       if (!title) throw new HttpError(400, 'An announcement needs a title.');
-      const msg = notifyAll(title, String(body.body || '').trim().slice(0, 300), body.eventId ? { eventId: body.eventId } : {});
+      if (body.eventId) mustFind(store, String(body.eventId));
+      const msg = notifyAll(title, String(body.body || '').trim().slice(0, 300), body.eventId ? { eventId: String(body.eventId) } : {});
       return { ok: true, seq: msg.seq };
+    }],
+
+    ['GET', /^\/api\/push\/key$/, () => {
+      if (!push) throw new HttpError(404, 'Push notifications are not configured.');
+      return { publicKey: push.publicKey };
+    }],
+
+    ['POST', /^\/api\/push\/subscribe$/, async (req) => {
+      if (!req.user) throw new HttpError(401, 'Please sign in.');
+      if (!push) throw new HttpError(404, 'Push notifications are not configured.');
+      if (!push.subscribe(req.user, (await readJSON(req)).subscription)) throw new HttpError(400, 'Invalid push subscription.');
+      return { ok: true };
+    }],
+
+    ['POST', /^\/api\/push\/unsubscribe$/, async (req) => {
+      if (!req.user) throw new HttpError(401, 'Please sign in.');
+      if (push) push.unsubscribe((await readJSON(req)).endpoint);
+      return { ok: true };
     }],
 
     ['GET', /^\/api\/calendar\.ics$/, (req, _m, res) => sendICS(res, store.listEvents(), 'school-events.ics')],
@@ -159,6 +208,7 @@ export function createApp({ dataDir, seed, publicDir, adminKey, secret, heartbea
   }
 
   async function handle(req, res) {
+    setSecurityHeaders(res);
     const url = new URL(req.url, 'http://localhost');
     req.user = auth.verify((req.headers.authorization || '').replace(/^Bearer /, ''));
     if (url.pathname.startsWith('/api/')) {
@@ -224,10 +274,50 @@ export function createApp({ dataDir, seed, publicDir, adminKey, secret, heartbea
     store.flush();
   });
 
-  return { server, store, hub, reminders };
+  const app = { server, store, hub, reminders, push, lastPush: null };
+  return app;
 }
 
 // ---------- helpers ----------
+
+// Counts failed attempts per IP address within a time window.
+class FailureLimiter {
+  constructor({ max, windowMs }) {
+    this.max = max;
+    this.windowMs = windowMs;
+    this.failures = new Map();
+  }
+  #recent(key) {
+    const now = Date.now();
+    const list = (this.failures.get(key) || []).filter((t) => now - t < this.windowMs);
+    if (list.length) this.failures.set(key, list);
+    else this.failures.delete(key);
+    return list;
+  }
+  blocked(key) {
+    return this.#recent(key).length >= this.max;
+  }
+  fail(key) {
+    this.failures.set(key, [...this.#recent(key), Date.now()]);
+  }
+}
+
+// Vue is loaded from jsDelivr; everything else comes from this server.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self' ws: wss:",
+  "frame-ancestors 'none'",
+].join('; ');
+
+function setSecurityHeaders(res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', CSP);
+}
 
 function validateEvent(body, creating) {
   const out = {};
@@ -326,7 +416,14 @@ function sendICS(res, events, filename) {
 }
 
 async function serveStatic(root, pathname, res) {
-  const rel = normalize(decodeURIComponent(pathname)).replace(/^([/\\])+/, '');
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
+  const rel = normalize(decoded).replace(/^([/\\])+/, '');
   let file = join(root, rel || 'index.html');
   if (!file.startsWith(root + sep) && file !== root) {
     res.writeHead(403).end();

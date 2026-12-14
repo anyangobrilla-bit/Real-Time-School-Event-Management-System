@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { createApp } from './app.js';
 import { seedData } from './seed.js';
+import { generateVapidKeys } from './webpush.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = process.env.DATA_DIR || join(root, 'data');
@@ -21,6 +22,21 @@ function loadSecret() {
   return secret;
 }
 
+// VAPID keys identify this server to browser push services. From the
+// environment, or generated once and kept in the data folder.
+function loadVapid() {
+  const subject = process.env.VAPID_SUBJECT || 'mailto:events@school.example';
+  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+    return { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY, subject };
+  }
+  const file = join(dataDir, '.vapid.json');
+  if (!existsSync(file)) {
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(file, JSON.stringify(generateVapidKeys()), { mode: 0o600 });
+  }
+  return { ...JSON.parse(readFileSync(file, 'utf8')), subject };
+}
+
 const adminKey = process.env.ADMIN_KEY || 'admin-demo-key';
 if (!process.env.ADMIN_KEY) {
   console.warn('ADMIN_KEY is not set; using the demo key "admin-demo-key". Set ADMIN_KEY before deploying.');
@@ -32,6 +48,7 @@ const { server, hub } = createApp({
   publicDir: join(root, 'public'),
   adminKey,
   secret: loadSecret(),
+  vapid: loadVapid(),
 });
 
 server.listen(port, () => {
