@@ -293,28 +293,18 @@ The walkthrough found two usability problems, both fixed and pushed the same day
 
 The student's device alerts showed "Blocked in browser settings". Chrome and Edge block device notifications in private windows by design. In-app pop-ups and the bell list still worked there, and device alerts need a normal window where the user has allowed notifications.
 
-## Running the project
-
-The app needs Node.js 22 or later and nothing else to install.
-
-```bash
-npm start          # http://localhost:3000
-npm test           # 31 automated tests
-npm run loadtest -- --clients 1000 --updates 50
-```
-
-Sign in with any name and student number. For the admin dashboard, tick "Sign in as administrator" and enter the admin key: `admin-demo-key` unless the `ADMIN_KEY` environment variable sets another. The first start creates sample events, including a football match already in progress. In the Admin tab, Open on an event brings up its control panel: status buttons, live score, commentary and attendance.
-
-The quickest way to see the real-time features is two windows side by side, one as an admin and one as a student. A phone on the same Wi-Fi works too, using the computer's IP address instead of localhost. Add a goal or cancel an event in the admin window, and the student window changes at once.
+## Project structure
 
 | Path | Contents |
 | --- | --- |
-| `server/app.js` | HTTP routes, WebSocket handshake and broadcasting |
+| `server/app.js` | HTTP routes, WebSocket handshake, notifications and security headers |
 | `server/websocket.js` | RFC 6455 WebSocket implementation |
+| `server/webpush.js` | VAPID signing and RFC 8291 payload encryption for web push |
 | `server/hub.js` | Connected clients, sequence numbers, replay history, heartbeats |
 | `server/store.js` | JSON-file database, RSVP rules, versioning |
 | `server/auth.js`, `ics.js`, `reminders.js` | Signed tokens, calendar feed, reminders |
 | `public/index.html`, `app.js`, `styles.css` | Vue.js interface |
 | `public/lib/realtime.js` | Reconnecting WebSocket client |
 | `public/lib/calendar.js` | Calendar helpers shared with the tests |
+| `public/sw.js` | Service worker: device notifications and web push |
 | `test/`, `scripts/loadtest.js` | Automated tests and load test |
