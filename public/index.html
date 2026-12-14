@@ -263,8 +263,14 @@
             </label>
             <form class="inline-form" @submit.prevent="postNote(adminEvent)">
               <input v-model="note" placeholder="Commentary, e.g. Yellow card for number 7" maxlength="140">
-              <button class="btn small">Post update</button>
+              <button class="btn small" :disabled="posting || !note.trim()">{{ posting ? 'Posting…' : 'Post update' }}</button>
             </form>
+            <ul v-if="adminEvent.live.feed.length" class="feed admin-feed">
+              <li v-for="f in adminEvent.live.feed" :key="f.at">
+                <time>{{ clock(f.at) }}</time> {{ f.text }}
+                <button class="btn small ghost danger" @click="sendLive(adminEvent, { removeNote: f.at })" aria-label="Remove this update">Remove</button>
+              </li>
+            </ul>
           </div>
 
           <h3>Attendance ({{ attendees.length }} responses)</h3>

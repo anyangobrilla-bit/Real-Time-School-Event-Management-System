@@ -97,7 +97,7 @@ export class Store {
   }
 
   // Live match data: score changes, period and a short commentary feed.
-  updateLive(id, { homeScore, awayScore, period, note, homeTeam, awayTeam }) {
+  updateLive(id, { homeScore, awayScore, period, note, removeNote, homeTeam, awayTeam }) {
     const event = this.getEvent(id);
     if (!event || !event.live) return null;
     const live = event.live;
@@ -110,6 +110,7 @@ export class Store {
       live.feed.unshift({ at: new Date().toISOString(), text: note });
       live.feed = live.feed.slice(0, 30);
     }
+    if (removeNote) live.feed = live.feed.filter((f) => f.at !== removeNote);
     // Moving the match clock on starts the event; a final whistle ends it.
     if (period && /^(full.?time|final)$/i.test(period)) event.status = 'finished';
     else if (event.status === 'scheduled' && period && period !== 'Not started') event.status = 'live';

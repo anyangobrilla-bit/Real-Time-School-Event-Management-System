@@ -337,10 +337,18 @@ createApp({
       }
     }
     const score = (e, side, step) => sendLive(e, { [side]: Math.max(0, e.live[side] + step) });
+    // Clear the box at once and block repeat clicks, so one note is posted once.
+    const posting = ref(false);
     async function postNote(e) {
-      if (!note.value.trim()) return;
-      await sendLive(e, { note: note.value });
+      const text = note.value.trim();
+      if (!text || posting.value) return;
+      posting.value = true;
       note.value = '';
+      try {
+        await sendLive(e, { note: text });
+      } finally {
+        posting.value = false;
+      }
     }
 
     async function announce() {
@@ -392,7 +400,7 @@ createApp({
       sortedEvents, liveEvents, upcomingSports, filteredEvents, filter, showPast, flashIds,
       rsvpOptions, rsvp, busy, isFull, rsvpOpen, spotsLeft, openEvent,
       form, resetForm, saveEvent, editEvent, deleteEvent, selectAdmin, adminSelected, adminEvent,
-      attendees, setStatus, score, sendLive, note, postNote, announcement, announce,
+      attendees, setStatus, score, sendLive, note, posting, postNote, announcement, announce,
       cap, clock, dateLong, dateShort, timeRange, dayLabel, statusText, responseText, googleUrl, timeAgo,
     };
   },

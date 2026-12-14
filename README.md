@@ -61,7 +61,7 @@ Edits use optimistic concurrency: each event has a version number, and saving an
 | POST | `/api/events` | admin | Create an event |
 | PATCH | `/api/events/:id` | admin | Update fields or status; send `version` to detect conflicts |
 | DELETE | `/api/events/:id` | admin | Delete an event |
-| POST | `/api/events/:id/live` | admin | Update score, period, teams or add a commentary note |
+| POST | `/api/events/:id/live` | admin | Update score, period or teams; add a commentary note (`note`) or remove one (`removeNote`) |
 | PUT | `/api/events/:id/rsvp` | signed in | `{ "response": "going" \| "maybe" \| "not_going" }` |
 | GET | `/api/events/:id/attendees` | admin | Who responded and how |
 | POST | `/api/announcements` | admin | Send a notification to everyone |
@@ -77,7 +77,7 @@ WebSocket: connect to `/ws` and send `{ "type": "hello", "token": "...", "lastSe
 npm test
 ```
 
-19 automated tests cover the WebSocket frame encoder and decoder, broadcasts to several clients, permissions, validation, RSVP rules, live scores, version conflicts, replay after reconnect, reminders, the iCalendar feed and token signing.
+20 automated tests cover the WebSocket frame encoder and decoder, broadcasts to several clients, permissions, validation, RSVP rules, live scores and commentary, version conflicts, replay after reconnect, reminders, the iCalendar feed and token signing.
 
 ```bash
 npm run loadtest -- --clients 1000 --updates 50

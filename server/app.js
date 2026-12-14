@@ -103,7 +103,7 @@ export function createApp({ dataDir, seed, publicDir, adminKey, secret, heartbea
       for (const k of ['homeScore', 'awayScore']) {
         if (body[k] !== undefined) fields[k] = toInt(body[k], k, 0, 999);
       }
-      for (const k of ['period', 'note', 'homeTeam', 'awayTeam']) {
+      for (const k of ['period', 'note', 'removeNote', 'homeTeam', 'awayTeam']) {
         if (body[k] !== undefined) fields[k] = String(body[k]).trim().slice(0, 140);
       }
       const event = store.updateLive(id, fields);

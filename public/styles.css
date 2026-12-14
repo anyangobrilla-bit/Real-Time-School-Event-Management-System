@@ -165,6 +165,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand-soft)
 .live-controls { background: var(--bg); border-radius: var(--radius); padding: 1rem; margin-bottom: 1rem; }
 label.inline { display: flex; align-items: center; gap: .5rem; max-width: 300px; margin: .5rem 0; }
 .inline-form { display: flex; gap: .5rem; }
+.admin-feed li { display: flex; align-items: baseline; gap: .4rem; }
+.admin-feed li .btn { margin-left: auto; }
 
 /* toasts */
 .toasts { position: fixed; bottom: 1rem; right: 1rem; display: grid; gap: .5rem; z-index: 30; width: min(360px, calc(100vw - 2rem)); }

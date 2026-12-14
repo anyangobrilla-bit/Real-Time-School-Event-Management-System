@@ -180,3 +180,17 @@ test('the health endpoint reports live connections', async () => {
   assert.ok(h.connections >= 1);
   c.close();
 });
+
+test('an administrator can remove a commentary entry', async () => {
+  const ev = (await srv.request('POST', '/api/events', sampleEvent({ title: 'Netball', category: 'sports' }), admin.token)).body;
+  const posted = (await srv.request('POST', `/api/events/${ev.id}/live`, { note: 'Typo here' }, admin.token)).body;
+  const at = posted.live.feed[0].at;
+  const fan = await connect(srv.wsUrl, { token: amina.token });
+  const after = await srv.request('POST', `/api/events/${ev.id}/live`, { removeNote: at }, admin.token);
+  assert.equal(after.body.live.feed.length, 0);
+  const pushed = await fan.waitFor((m) => m.type === 'event.updated' && m.data.id === ev.id);
+  assert.equal(pushed.data.live.feed.length, 0);
+  const asStudent = await srv.request('POST', `/api/events/${ev.id}/live`, { removeNote: at }, amina.token);
+  assert.equal(asStudent.status, 403);
+  fan.close();
+});
