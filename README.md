@@ -12,6 +12,18 @@ Built with Node.js (HTTP + WebSockets) and Vue.js 3. The server has no npm depen
 - Notifications: in-app toasts and inbox, device notifications through a service worker when the tab is in the background, and automatic reminders 30 minutes before an event for everyone who said going or maybe.
 - Sync across web and mobile: every change is pushed over WebSockets. A dropped connection reconnects with backoff and replays only the messages it missed.
 
+## Screenshots
+
+| Student: live scoreboard | Admin: score controls and commentary |
+| --- | --- |
+| ![Live scoreboard](docs/screenshots/04-live-scoreboard.png) | ![Admin live controls](docs/screenshots/06-admin-live-controls.png) |
+| Student: calendar | Student: events and RSVP |
+| ![Calendar](docs/screenshots/02-calendar.png) | ![Events and RSVP](docs/screenshots/03-events-rsvp.png) |
+| Admin: attendance | Student: notifications |
+| ![Attendance](docs/screenshots/09-admin-attendance.png) | ![Notifications](docs/screenshots/11-student-inbox.png) |
+
+More in [docs/screenshots](docs/screenshots), including the phone layout and test results.
+
 ## Run it
 
 Requires Node.js 22 or later.
@@ -87,8 +99,8 @@ The load test starts its own server, opens the given number of WebSocket clients
 
 | Clients | Updates | Delivered | p50 | p95 | p99 |
 | --- | --- | --- | --- | --- | --- |
-| 1,000 | 50 | 100% | 11 ms | 22 ms | 31 ms |
-| 5,000 | 50 | 100% | 43 ms | 87 ms | 98 ms |
+| 1,000 | 50 | 100% | 11 ms | 23 ms | 30 ms |
+| 5,000 | 50 | 100% | 45 ms | 92 ms | 109 ms |
 
 ## Project layout
 

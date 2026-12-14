@@ -56,7 +56,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand-soft)
 .topbar { position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 1rem; background: var(--brand); color: #fff; }
 .brand { display: flex; align-items: center; gap: .5rem; font-weight: 700; }
 .topbar-right { display: flex; align-items: center; gap: .6rem; }
-.topbar .btn.ghost { color: #fff; border-color: rgba(255,255,255,.4); }
+.topbar .btn.ghost { color: #fff; border-color: rgba(255,255,255,.4); white-space: nowrap; }
 .who small { opacity: .8; }
 .badge { position: absolute; top: -2px; right: -2px; background: var(--live); color: #fff; font-size: .7rem; border-radius: 999px; padding: 0 .35rem; }
 .conn { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; background: rgba(255,255,255,.12); padding: .2rem .55rem; border-radius: 999px; }
@@ -183,7 +183,8 @@ label.inline { display: flex; align-items: center; gap: .5rem; max-width: 300px;
   .calendar-layout { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
   .who { display: none; }
-  .brand { font-size: .95rem; }
+  .brand-text { display: none; }
+  .topbar-right { gap: .4rem; }
   .topbar { padding: .5rem .7rem; }
   .content { padding: .7rem; }
   .cal-cell { aspect-ratio: 1; padding: .2rem; }
