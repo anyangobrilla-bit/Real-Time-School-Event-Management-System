@@ -4,7 +4,7 @@ The system is a web app for school events that updates live on every open browse
 
 Students browse a calendar, RSVP to events, follow live sports scores and receive notifications, including web push when their browser is closed. Administrators create and edit events, run the scoreboard, see who is coming and send announcements.
 
-The backend is Node.js with WebSockets; the frontend is Vue.js 3. The server has no npm dependencies, because the WebSocket protocol (RFC 6455) and Web Push encryption (RFC 8291) are written with Node's built-in modules, the WebSocket part in about 200 lines in `server/websocket.js`. Data is kept in a JSON file. The code has 31 automated tests and a load-testing script, and the main features were checked by hand in the browser with an administrator and a student signed in side by side.
+The backend is Node.js with WebSockets; the frontend is Vue.js 3. The server has no npm dependencies, because the WebSocket protocol (RFC 6455) and Web Push encryption (RFC 8291) are written with Node's built-in modules. The WebSocket code is about 200 lines, in `server/websocket.js`. Data is kept in a JSON file. The code has 31 automated tests and a load-testing script, and the main features were checked by hand in the browser with an administrator and a student signed in side by side.
 
 Source code: [github.com/anyangobrilla-bit/Real-Time-School-Event-Management-System](https://github.com/anyangobrilla-bit/Real-Time-School-Event-Management-System)
 
@@ -116,7 +116,7 @@ function upsert(incoming) {
 }
 ```
 
-The same number protects admin edits (`public/app.js` and `server/store.js`). If two administrators open the same event and both save, the second save carries an old version. The server answers `409 Conflict` with the current copy, and the form shows the other admin's changes instead of silently overwriting them.
+The same number protects admin edits (`public/app.js` and `server/store.js`). If two administrators open the same event and both save, the second save carries an old version. The server answers `409 Conflict` with the current copy, and the form reloads with the other admin's changes, so neither edit is lost without anyone noticing.
 
 ### Reconnection
 
@@ -154,7 +154,7 @@ Several design choices keep the server light:
 
 The hub keeps its connections in memory, so one process serves its own set of clients. To run several instances behind a load balancer:
 
-1. Each instance publishes changes to a shared channel (Redis pub/sub or Kafka) instead of only its own hub.
+1. Each instance publishes changes to a shared channel (Redis pub/sub or Kafka) as well as to its own hub.
 2. Every instance subscribes and forwards messages to its own clients.
 3. The shared channel issues the sequence numbers, so replay works whichever instance a phone reconnects to.
 4. PostgreSQL replaces the JSON file, which only one process can safely write.
