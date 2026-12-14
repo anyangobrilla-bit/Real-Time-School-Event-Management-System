@@ -303,8 +303,11 @@ createApp({
       }
     }
 
+    // Open an event's control panel (status, live score, attendance) and bring it into view.
     async function selectAdmin(e) {
       adminSelected.value = e.id;
+      await Vue.nextTick();
+      document.getElementById('admin-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       await loadAttendees();
     }
 
